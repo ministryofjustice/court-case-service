@@ -16,7 +16,10 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Component
 public class DefendantRepositoryCustom {
@@ -49,6 +52,16 @@ public class DefendantRepositoryCustom {
                   "d.created_by, d.manual_update, d.defendant_id, d.offender_confirmed, d.phone_number, d.person_id, d.fk_offender_id, d.last_updated, d.last_updated_by, d.\"version\", d.deleted, d.tsv_name, d.cpr_uuid, d.c_id ";
 
     private static String DEFENDANT_SEARCH_GROUPING = " group by d1.id, cc1.id) grouped_cases on h.id = grouped_cases.max_id and d.id = grouped_cases.did ";
+
+    // findDefendantsByUrn only: Hibernate's native-query auto-discovery (search_defendants_result_mapping)
+    // resolves every mapped property by a global, case-insensitive column-name search across the *whole*
+    // row - not scoped per entity. Both CourtCaseEntity.id and DefendantEntity.id are @Column(name = "ID"),
+    // so there is no alias that lets both entities resolve their own distinct identifier from one row:
+    // aliasing one away (e.g. "defId") leaves it unmatched and Hibernate silently misbinds it to the
+    // other entity's "id" column, while aliasing both to "id" causes a hard
+    // NonUniqueDiscoveredSqlAliasException. So the SELECT here is trimmed to just the two primary keys,
+    // and getPagedResultForUrnSearch() resolves the real, correctly-identified managed entities via JPA.
+    private static final String DEFENDANT_IDS_SEARCH_SELECT = "select cc.id, d.id as defId ";
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -111,8 +124,7 @@ public class DefendantRepositoryCustom {
         String URN_SEARCH_FROM = DEFENDANT_SEARCH_FROM_CLAUSE + " where upper(cc1.urn) = upper(:urn) " + COURT_FILTER_FROM  + DEFENDANT_SEARCH_GROUPING;
 
         var query = entityManager.createNativeQuery(
-            DEFENDANT_SEARCH_SELECT + URN_SEARCH_FROM + getOrderByClause(sortBy, order, DEFAULT_CASE_ORDER_BY),
-            "search_defendants_result_mapping");
+            DEFENDANT_IDS_SEARCH_SELECT + URN_SEARCH_FROM + getOrderByClause(sortBy, order, DEFAULT_CASE_ORDER_BY));
 
         query.setParameter("urn", urn);
 
@@ -125,7 +137,7 @@ public class DefendantRepositoryCustom {
 
         countQuery.setParameter("urn", urn);
 
-        return getPagedResult(pageable, query, countQuery);
+        return getPagedResultForUrnSearch(pageable, query, countQuery);
     }
 
     public Page<Pair<CourtCaseEntity, DefendantEntity>> findDefendantsByPnc(String pnc, Pageable pageable, String courtCode,
@@ -166,6 +178,74 @@ public class DefendantRepositoryCustom {
         int count = ((Long) countQuery.getSingleResult()).intValue();
 
         return new PageImpl<>(courtCases, pageable, count);
+    }
+
+    // findDefendantsByUrn only: the native query above now returns only the two primary keys
+    // (cc.id, d.id). Resolve the real managed entities in two batched lookups (rather than one
+    // entityManager.find() per row) so the number of extra queries stays constant regardless of page
+    // size, then reassemble pairs in the original row order.
+    @NotNull
+    private PageImpl<Pair<CourtCaseEntity, DefendantEntity>> getPagedResultForUrnSearch(Pageable pageable, Query query, Query countQuery) {
+
+        query.setFirstResult(pageable.getPageNumber() * pageable.getPageSize());
+        query.setMaxResults(pageable.getPageSize());
+
+        List<Object[]> result = query.getResultList();
+
+        List<Long> courtCaseIds = result.stream().map(row -> ((Number) row[0]).longValue()).distinct().toList();
+        List<Long> defendantIds = result.stream().map(row -> ((Number) row[1]).longValue()).distinct().toList();
+
+        Map<Long, CourtCaseEntity> courtCasesById = findCourtCasesByIds(courtCaseIds)
+            .collect(Collectors.toMap(CourtCaseEntity::getId, Function.identity()));
+        Map<Long, DefendantEntity> defendantsById = findDefendantsByIds(defendantIds)
+            .collect(Collectors.toMap(DefendantEntity::getId, Function.identity()));
+
+        var courtCases = result.stream()
+            .map(row -> new Pair<>(
+                courtCasesById.get(((Number) row[0]).longValue()),
+                defendantsById.get(((Number) row[1]).longValue())))
+            .collect(Collectors.toList());
+
+        int count = ((Long) countQuery.getSingleResult()).intValue();
+
+        return new PageImpl<>(courtCases, pageable, count);
+    }
+
+    // CourtCaseEntity.caseMarkers is annotated @LazyCollection(LazyCollectionOption.FALSE), which
+    // forces Hibernate to eagerly load it with a *separate* SELECT per court case (collections can't
+    // be folded into the owning entity's own row). Left-joining it here fetches it for the whole
+    // batch in one query instead of one extra round trip per distinct court case.
+    private Stream<CourtCaseEntity> findCourtCasesByIds(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return Stream.empty();
+        }
+        return entityManager.createQuery(
+                "select distinct c from CourtCaseEntity c left join fetch c.caseMarkers where c.id in :ids", CourtCaseEntity.class)
+            .setParameter("ids", ids)
+            .getResultList()
+            .stream();
+    }
+
+    // DefendantEntity.caseDefendant is a @OneToOne(mappedBy=...) and CaseDefendantEntity.documents
+    // is a @OneToMany(fetch = EAGER) - both eager by default, and both require a *separate* SELECT
+    // per entity unless explicitly joined, since Hibernate can't fold the inverse side of a OneToOne
+    // (or a collection) into the owning entity's own SELECT. Left-joining them here fetches
+    // everything needed in a single query instead of triggering per-defendant/per-case-defendant
+    // round trips (an N+1 that was previously masked by the duplicate-defendant identity bug).
+    private Stream<DefendantEntity> findDefendantsByIds(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return Stream.empty();
+        }
+        return entityManager.createQuery(
+                "select distinct d from DefendantEntity d " +
+                    "left join fetch d.offender " +
+                    "left join fetch d.caseDefendant cd " +
+                    "left join fetch cd.courtCase " +
+                    "left join fetch cd.documents " +
+                    "where d.id in :ids", DefendantEntity.class)
+            .setParameter("ids", ids)
+            .getResultList()
+            .stream();
     }
 
     private static String getOrderByClause(CaseSearchSortFields sortBy, Direction order, String defaultOrderBy) {

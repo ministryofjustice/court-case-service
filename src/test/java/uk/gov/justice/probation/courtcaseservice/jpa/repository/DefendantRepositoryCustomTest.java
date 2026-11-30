@@ -150,10 +150,8 @@ public class DefendantRepositoryCustomTest {
 
     @Test
     void whenFindDefendantsByUrnGivenValidCourtCode_thenQueryBuiltCorrectly() {
-        when(entityManager.createNativeQuery(anyString(), anyString()))
-            .thenReturn(query);
-        when(entityManager.createNativeQuery(startsWith("select count(*)")))
-            .thenReturn(countQuery);
+        when(entityManager.createNativeQuery(anyString()))
+            .thenReturn(query, countQuery);
 
         when(query.setParameter(anyString(), any())).thenReturn(query);
         when(countQuery.setParameter(anyString(), any())).thenReturn(countQuery);
@@ -163,22 +161,17 @@ public class DefendantRepositoryCustomTest {
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
 
-        verify(entityManager).createNativeQuery(
-            sqlCaptor.capture(),
-            eq("search_defendants_result_mapping")
-        );
+        verify(entityManager, org.mockito.Mockito.atLeastOnce()).createNativeQuery(sqlCaptor.capture());
 
-        String actualSql = sqlCaptor.getValue();
+        String actualSql = sqlCaptor.getAllValues().get(0);
 
         assertTrue(actualSql.contains("hday1.court_code = :courtCode"));
     }
 
     @Test
     void whenFindDefendantsByUrnGivenBlankCourtCode_thenQueryBuiltCorrectly() {
-        when(entityManager.createNativeQuery(anyString(), anyString()))
-            .thenReturn(query);
-        when(entityManager.createNativeQuery(startsWith("select count(*)")))
-            .thenReturn(countQuery);
+        when(entityManager.createNativeQuery(anyString()))
+            .thenReturn(query, countQuery);
 
         when(query.setParameter(anyString(), any())).thenReturn(query);
         when(countQuery.setParameter(anyString(), any())).thenReturn(countQuery);
@@ -188,12 +181,9 @@ public class DefendantRepositoryCustomTest {
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
 
-        verify(entityManager).createNativeQuery(
-            sqlCaptor.capture(),
-            eq("search_defendants_result_mapping")
-        );
+        verify(entityManager, org.mockito.Mockito.atLeastOnce()).createNativeQuery(sqlCaptor.capture());
 
-        String actualSql = sqlCaptor.getValue();
+        String actualSql = sqlCaptor.getAllValues().get(0);
 
         assertTrue(actualSql.contains("upper(cc1.urn) = upper(:urn) "));
         assertFalse(actualSql.contains("hday1.court_code = :courtCode"));

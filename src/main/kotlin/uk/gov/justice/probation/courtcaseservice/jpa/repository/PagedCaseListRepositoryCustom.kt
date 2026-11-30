@@ -30,7 +30,7 @@ class PagedCaseListRepositoryCustom(private val entityManager: EntityManager) {
     private const val MATCHES_JOIN = """
             left join (select uuid(omg1.defendant_id) as did, omg1.case_id as cid, count(omg1.defendant_id) as match_count
             from hearing_day hday1
-            join hearing_defendant hd1 on hd1.fk_hearing_id = hday1.fk_hearing_id and hday1.hearing_day = :$P_DATE and hday1.court_code = :$P_COURT_CODE
+            join hearing_defendant hd1 on hd1.fk_hearing_id = hday1.fk_hearing_id and hday1.hearing_day = :$P_DATE and hday1.court_code = :$P_COURT_CODE and hd1.deleted is false
             join defendant d1 on hd1.fk_defendant_id = d1.id
             join offender_match_group omg1 on omg1.defendant_id = text(hd1.defendant_id)
             join offender_match om1 on om1.group_id = omg1.id
@@ -40,7 +40,7 @@ class PagedCaseListRepositoryCustom(private val entityManager: EntityManager) {
     private const val HEARING_JOIN = "join hearing h on hd.fk_hearing_id = h.id "
     private const val COURT_CASE_JOIN = "join court_case cc on h.fk_court_case_id = cc.id "
     private const val BASE_JOINS = """
-                join hearing_defendant hd on hday.hearing_day = :$P_DATE and hday.court_code = :$P_COURT_CODE and hd.fk_hearing_id = hday.fk_hearing_id 
+                join hearing_defendant hd on hday.hearing_day = :$P_DATE and hday.court_code = :$P_COURT_CODE and hd.fk_hearing_id = hday.fk_hearing_id and hd.deleted is false
                 join defendant d on d.id = hd.fk_defendant_id
             """
     private const val PROBATION_STATUS_FILTER = """

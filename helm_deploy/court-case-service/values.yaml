@@ -99,6 +99,9 @@ generic-service:
     probation-offender-events-court-case-service-dead-letter-queue:
       HMPPS_SQS_QUEUES_PICPROBATIONOFFENDEREVENTSQUEUE_DLQ_NAME: sqs_queue_name
 
+    cpr-court-cases-queue-credentials:
+      HMPPS_SQS_QUEUES_COURTCASESQUEUE_QUEUE_NAME: sqs_name
+
     sqs-pic-new-offender-events-secret:
       HMPPS_SQS_QUEUES_PICNEWOFFENDEREVENTSQUEUE_QUEUE_NAME: sqs_queue_name
 

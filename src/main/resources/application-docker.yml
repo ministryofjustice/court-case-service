@@ -41,6 +41,8 @@ hmpps.sqs:
   provider: localstack
   localstackUrl: http://awslocal:4566
   queues:
+    courtcasesqueue:
+      queueName: court_cases_queue.fifo
     picprobationoffendereventsqueue:
       queueName: pic_probation_offender_events_queue
       subscribeTopicId: probationoffenderevents

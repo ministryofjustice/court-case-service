@@ -225,6 +225,9 @@ h2o:
 
 hmpps.sqs:
   useWebToken: true
+  queues:
+    courtcasesqueue:
+      queueName: ${COURT_CASES_QUEUE_NAME:court_cases_queue}
 
 hearing_outcomes:
   resultedCasesDaysOffset: 14

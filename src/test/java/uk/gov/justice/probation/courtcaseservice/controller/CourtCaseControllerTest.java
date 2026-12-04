@@ -17,6 +17,7 @@ import uk.gov.justice.probation.courtcaseservice.controller.model.CaseListRespon
 import uk.gov.justice.probation.courtcaseservice.controller.model.CourtCaseResponse;
 import uk.gov.justice.probation.courtcaseservice.controller.model.DefendantOffender;
 import uk.gov.justice.probation.courtcaseservice.controller.model.HearingNoteRequest;
+import uk.gov.justice.probation.courtcaseservice.controller.model.HearingReplayResponse;
 import uk.gov.justice.probation.courtcaseservice.controller.model.HearingSearchRequest;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.*;
 import uk.gov.justice.probation.courtcaseservice.security.AuthAwareAuthenticationToken;
@@ -84,6 +85,8 @@ class CourtCaseControllerTest {
     private SeriousFurtherOffenceFlagResolver seriousFurtherOffenceFlagResolver;
     @Mock
     private MultiAgencyPublicProtectionArrangementsFlagResolver multiAgencyPublicProtectionArrangementsFlagResolver;
+    @Mock
+    private ReplayHearingsToMatcherService replayHearingsToMatcherService;
 
     private CourtCaseController courtCaseController;
     private final HearingEntity hearingEntity = HearingEntity.builder()
@@ -122,7 +125,7 @@ class CourtCaseControllerTest {
         Mockito.lenient().when(seriousFurtherOffenceFlagResolver.buildSeriousFurtherOffenceFlagsMapFromHearing(any())).thenReturn(java.util.Collections.emptyMap());
         Mockito.lenient().when(multiAgencyPublicProtectionArrangementsFlagResolver.buildMultiAgencyPublicProtectionArrangementsFlagsMapFromHearing(any())).thenReturn(java.util.Collections.emptyMap());
         courtCaseController = new CourtCaseController(courtCaseService, offenderMatchService,
-            offenderUpdateService, caseCommentsService, authenticationHelper, caseProgressService, hearingNotesService, seriousFurtherOffenceFlagResolver, multiAgencyPublicProtectionArrangementsFlagResolver, true);
+            offenderUpdateService, caseCommentsService, authenticationHelper, caseProgressService, hearingNotesService, seriousFurtherOffenceFlagResolver, multiAgencyPublicProtectionArrangementsFlagResolver, replayHearingsToMatcherService, true);
     }
 
     @Test
@@ -315,7 +318,7 @@ class CourtCaseControllerTest {
     @Test
     void givenCacheableCaseListDisabled_whenListIsNotModified_thenReturnFullList() {
         final var nonCachingController = new CourtCaseController(courtCaseService,
-            offenderMatchService, offenderUpdateService, caseCommentsService, authenticationHelper, caseProgressService, hearingNotesService, seriousFurtherOffenceFlagResolver, multiAgencyPublicProtectionArrangementsFlagResolver, false);
+            offenderMatchService, offenderUpdateService, caseCommentsService, authenticationHelper, caseProgressService, hearingNotesService, seriousFurtherOffenceFlagResolver, multiAgencyPublicProtectionArrangementsFlagResolver, replayHearingsToMatcherService, false);
 
         final var courtCaseEntity = this.hearingEntity.withHearingDefendants(List.of(EntityHelper.aHearingDefendantEntity()))
                 .withHearingDays(Collections.singletonList(EntityHelper.aHearingDayEntity()
@@ -376,6 +379,28 @@ class CourtCaseControllerTest {
         Mockito.verify(offenderUpdateService).updateDefendantOffender(DEFENDANT_ID, testDefendant.asEntity());
         assertThat(actual).isEqualTo(DefendantOffender.builder().crn(CRN).suspendedSentenceOrder(false)
             .breach(false).preSentenceActivity(false).build());
+    }
+
+    @Test
+    void whenReplayRequested_thenDelegateToReplayService() {
+        var dateFrom = LocalDate.of(2024, 1, 1);
+        var dateTo = LocalDate.of(2024, 1, 31);
+        var replayResponse = HearingReplayResponse.builder()
+            .courtId(COURT_CODE)
+            .dateFrom(dateFrom)
+            .dateTo(dateTo)
+            .hearingsFound(1)
+            .commonPlatformEventsReplayed(1)
+            .libraEventsReplayed(0)
+            .totalEventsReplayed(1)
+            .build();
+
+        Mockito.when(replayHearingsToMatcherService.replayHearings(COURT_CODE, dateFrom, dateTo)).thenReturn(replayResponse);
+
+        var actual = courtCaseController.replayHearingsToMatcher(COURT_CODE, dateFrom, dateTo);
+
+        assertThat(actual).isEqualTo(replayResponse);
+        Mockito.verify(replayHearingsToMatcherService).replayHearings(COURT_CODE, dateFrom, dateTo);
     }
 
     @Test

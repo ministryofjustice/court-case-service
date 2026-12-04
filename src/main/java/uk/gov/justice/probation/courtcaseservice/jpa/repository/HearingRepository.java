@@ -142,4 +142,17 @@ public interface HearingRepository extends CrudRepository<HearingEntity, Long>, 
         " where ho.fk_hearing_defendant_id is null and hd.outcome_not_required is not true",
         nativeQuery = true)
     Optional<Integer> moveUnResultedCasesToOutcomesWorkflow(List<String> courtCodes);
+
+    @Query(value = "select distinct h.* from hearing h " +
+        "inner join hearing_day hd on hd.fk_hearing_id = h.id " +
+        "where hd.court_code = :courtCode " +
+        "and hd.hearing_day >= :dateFrom " +
+        "and hd.hearing_day <= :dateTo " +
+        "and h.deleted = false",
+        nativeQuery = true)
+    List<HearingEntity> findDistinctByCourtCodeAndHearingDayBetween(
+        String courtCode,
+        LocalDate dateFrom,
+        LocalDate dateTo
+    );
 }

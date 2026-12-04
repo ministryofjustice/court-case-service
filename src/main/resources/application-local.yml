@@ -45,6 +45,8 @@ hearing_outcomes:
 hmpps.sqs:
   provider: localstack
   queues:
+    courtcasesqueue:
+      queueName: court_cases_queue.fifo
     picprobationoffendereventsqueue:
       queueName: pic_probation_offender_events_queue
       subscribeTopicId: probationoffenderevents

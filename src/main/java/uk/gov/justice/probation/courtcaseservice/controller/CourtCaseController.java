@@ -36,6 +36,7 @@ import uk.gov.justice.probation.courtcaseservice.controller.model.ExtendedHearin
 import uk.gov.justice.probation.courtcaseservice.controller.model.HearingNoteRequest;
 import uk.gov.justice.probation.courtcaseservice.controller.model.HearingNoteResponse;
 import uk.gov.justice.probation.courtcaseservice.controller.model.HearingOutcomeNotRequired;
+import uk.gov.justice.probation.courtcaseservice.controller.model.HearingReplayResponse;
 import uk.gov.justice.probation.courtcaseservice.controller.model.HearingSearchRequest;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.CaseCommentEntity;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantEntity;
@@ -47,9 +48,10 @@ import uk.gov.justice.probation.courtcaseservice.service.CaseCommentsService;
 import uk.gov.justice.probation.courtcaseservice.service.CaseProgressService;
 import uk.gov.justice.probation.courtcaseservice.service.CourtCaseService;
 import uk.gov.justice.probation.courtcaseservice.service.HearingNotesService;
-import uk.gov.justice.probation.courtcaseservice.service.flags.MultiAgencyPublicProtectionArrangementsFlagResolver;
 import uk.gov.justice.probation.courtcaseservice.service.OffenderMatchService;
 import uk.gov.justice.probation.courtcaseservice.service.OffenderUpdateService;
+import uk.gov.justice.probation.courtcaseservice.service.ReplayHearingsToMatcherService;
+import uk.gov.justice.probation.courtcaseservice.service.flags.MultiAgencyPublicProtectionArrangementsFlagResolver;
 import uk.gov.justice.probation.courtcaseservice.service.flags.SeriousFurtherOffenceFlagResolver;
 import uk.gov.justice.probation.courtcaseservice.service.model.CaseProgressHearing;
 import uk.gov.justice.probation.courtcaseservice.service.model.HearingSearchFilter;
@@ -87,6 +89,7 @@ public class CourtCaseController {
     private final HearingNotesService hearingNotesService;
     private final SeriousFurtherOffenceFlagResolver seriousFurtherOffenceFlagResolver;
     private final MultiAgencyPublicProtectionArrangementsFlagResolver multiAgencyPublicProtectionArrangementsFlagResolver;
+    private final ReplayHearingsToMatcherService replayHearingsToMatcherService;
 
     @Autowired
     public CourtCaseController(CourtCaseService courtCaseService,
@@ -98,6 +101,7 @@ public class CourtCaseController {
                                HearingNotesService hearingNotesService,
                                SeriousFurtherOffenceFlagResolver seriousFurtherOffenceFlagResolver,
                                MultiAgencyPublicProtectionArrangementsFlagResolver multiAgencyPublicProtectionArrangementsFlagResolver,
+                               ReplayHearingsToMatcherService replayHearingsToMatcherService,
                                @Value("${feature.flags.enable-cacheable-case-list:true}") boolean enableCacheableCaseList) {
         this.courtCaseService = courtCaseService;
         this.offenderMatchService = offenderMatchService;
@@ -109,6 +113,7 @@ public class CourtCaseController {
         this.hearingNotesService = hearingNotesService;
         this.seriousFurtherOffenceFlagResolver = seriousFurtherOffenceFlagResolver;
         this.multiAgencyPublicProtectionArrangementsFlagResolver = multiAgencyPublicProtectionArrangementsFlagResolver;
+        this.replayHearingsToMatcherService = replayHearingsToMatcherService;
     }
 
     @Operation(description = "Gets the court case data by hearing id and defendant id.")
@@ -399,6 +404,17 @@ public class CourtCaseController {
                                              @PathVariable(value = "defendantId") String defendantId,
                                              @Valid @RequestBody HearingOutcomeNotRequired hearingOutcomeNotRequired) {
         courtCaseService.toggleHearingOutcomeNotRequired(hearingId, defendantId, hearingOutcomeNotRequired.hearingOutcomeNotRequired());
+    }
+
+    @Operation(summary = "Reconstruct and replay matcher hearing events")
+    @PostMapping(value = "/hearing/replay/matcher", produces = APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.OK)
+    public HearingReplayResponse replayHearingsToMatcher(
+        @RequestParam("courtId") String courtId,
+        @RequestParam("dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam("dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo
+    ) {
+        return replayHearingsToMatcherService.replayHearings(courtId, dateFrom, dateTo);
     }
 
     private CourtCaseResponse buildCourtCaseResponseForCaseIdAndDefendantId(HearingEntity hearingEntity, String defendantId, List<CaseProgressHearing> caseHearings) {

@@ -278,9 +278,9 @@ class CourtCaseControllerPutByHearingIdIntTest extends BaseIntTest {
         final var crn = "X723999";
         final var updatedJson = FileUtils.readFileToString(caseDetailsExtendedUpdate, "UTF-8")
             .replace("\"crn\": \"X320741\"", "\"crn\": \"" + crn + "\"")
-            .replace("\"breach\": true,\n", "")
-            .replace("\"preSentenceActivity\": true,\n", "")
-            .replace("\"suspendedSentenceOrder\": true,\n", "");
+            .replaceAll("\"breach\"\\s*:\\s*true\\s*,\\R", "")
+            .replaceAll("\"preSentenceActivity\"\\s*:\\s*true\\s*,\\R", "")
+            .replaceAll("\"suspendedSentenceOrder\"\\s*:\\s*true\\s*,\\R", "");
 
         given()
             .auth()

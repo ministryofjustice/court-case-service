@@ -6,8 +6,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.codec.AbstractDataBufferDecoder;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.resources.ConnectionProvider;
 import uk.gov.justice.probation.courtcaseservice.restclient.RestClientHelper;
 import uk.gov.justice.probation.courtcaseservice.client.FeatureFlagClient;
+
+import java.time.Duration;
 
 @Configuration
 public class WebClientConfig {
@@ -93,6 +96,19 @@ public class WebClientConfig {
     @Bean
     public RestClientHelper domainEventAndDeliusApiClient(WebClient domainEventAndDeliusApiWebClient) {
         return new RestClientHelper(domainEventAndDeliusApiWebClient, "domain-event-and-delius-api-client", disableAuthentication);
+    }
+
+    /**
+     * Shared connection pool used by {@link WebClientFactory} for every outbound REST call. It
+     * proactively evicts idle connections so that a stale, already-closed connection isn't
+     * handed out and reused, which otherwise results in "Connection reset by peer" errors on
+     * the next request.
+     */
+    @Bean
+    public ConnectionProvider webClientConnectionProvider(@Value("${web.client.pool.max-idle-time-ms:10000}") long poolMaxIdleTimeMs) {
+        return ConnectionProvider.builder("court-case-service-http-pool")
+            .maxIdleTime(Duration.ofMillis(poolMaxIdleTimeMs))
+            .build();
     }
 
     @Bean

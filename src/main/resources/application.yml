@@ -192,6 +192,10 @@ web:
     read-timeout-ms: 5000
     write-timeout-ms: 5000
     document-byte-buffer-size: 20971520
+    pool:
+      # Evict pooled connections idle longer than this so we don't reuse a connection
+      # the server/load balancer has already closed, which causes "Connection reset by peer" errors.
+      max-idle-time-ms: 10000
 
 hibernate:
   types:

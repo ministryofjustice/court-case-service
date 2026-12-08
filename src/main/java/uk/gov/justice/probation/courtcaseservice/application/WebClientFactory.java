@@ -22,6 +22,7 @@ import org.springframework.security.oauth2.client.web.reactive.function.client.S
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
 import uk.gov.justice.probation.courtcaseservice.restclient.RestClientHelper;
 
 import java.util.concurrent.TimeUnit;
@@ -54,6 +55,16 @@ public class WebClientFactory {
     @Autowired
     private ClientRegistrationRepository clientRegistrationRepository;
 
+    /**
+     * Shared connection pool (Spring-managed singleton bean, see {@link WebClientConfig}) that
+     * proactively evicts idle connections. Without this, Reactor Netty's default pool can hand
+     * out a connection that the remote peer (or an intermediate load balancer) has already
+     * silently closed after its own keep-alive idle timeout, resulting in "Connection reset by
+     * peer" errors on the next request.
+     */
+    @Autowired
+    private ConnectionProvider connectionProvider;
+
     public RestClientHelper buildCommunityRestClientHelper(@Nullable String username) {
         final var webClient = buildWebClient(communityApiBaseUrl, 2 * DEFAULT_BYTE_BUFFER_SIZE, username);
         return new RestClientHelper(webClient, "community-api-client", disableAuthentication);
@@ -71,7 +82,7 @@ public class WebClientFactory {
     public WebClient buildWebClient(String baseUrl, int bufferByteCount, @Nullable String username) {
         var oauth2Client = new ServletOAuth2AuthorizedClientExchangeFilterFunction(buildAuthorizedClientManager(username));
 
-        var httpClient = HttpClient.create()
+        var httpClient = HttpClient.create(connectionProvider)
                 .tcpConfiguration(client ->
                         client.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs)
                                 .doOnConnected(conn -> conn

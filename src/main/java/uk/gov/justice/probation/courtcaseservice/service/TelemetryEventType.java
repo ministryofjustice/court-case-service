@@ -7,6 +7,8 @@ public enum TelemetryEventType {
     MATCH_CONFIRMED("PiCMatchConfirmed"),
     MATCH_REJECTED("PiCMatchRejected"),
     DEFENDANT_LINKED("PiCDefendantLinked"),
+    ENRICHMENT_DEFENDANT_LINKED("PiCEnrichmentDefendantLinked"),
+    ENRICHMENT_POSSIBLE_MATCHES_ADDED("PiCEnrichmentPossibleMatchesAdded"),
     DEFENDANT_UNLINKED("PiCDefendantUnlinked"),
     GRACEFUL_DEGRADE("PiCGracefulDegrade"),
     CASE_COMMENT_ADDED("PicCourtCaseCommentAdded"),

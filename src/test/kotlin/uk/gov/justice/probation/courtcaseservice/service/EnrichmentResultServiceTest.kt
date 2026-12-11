@@ -41,6 +41,7 @@ import uk.gov.justice.probation.courtcaseservice.jpa.entity.CourtCaseEntity
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantEntity
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantType
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.GroupedOffenderMatchesEntity
+import uk.gov.justice.probation.courtcaseservice.jpa.entity.HearingDayEntity
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.HearingDefendantEntity
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.HearingEntity
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.NamePropertiesEntity
@@ -72,6 +73,9 @@ class EnrichmentResultServiceTest {
   @Mock
   lateinit var groupedOffenderMatchRepository: GroupedOffenderMatchRepository
 
+  @Mock
+  lateinit var telemetryService: TelemetryService
+
   lateinit var service: EnrichmentResultService
 
   private val appender = ListAppender<ILoggingEvent>()
@@ -84,6 +88,7 @@ class EnrichmentResultServiceTest {
       defendantRepository,
       OffenderEnrichmentService(offenderRepository),
       MatchEnrichmentService(groupedOffenderMatchRepository),
+      EnrichmentTelemetryService(telemetryService),
     )
     appender.start()
     logger.addAppender(appender)
@@ -214,6 +219,77 @@ class EnrichmentResultServiceTest {
     assertThat(defendant.pnc).isEqualTo("court-pnc")
     assertThat(defendant.isManualUpdate).isFalse()
     assertThat(defendant.isOffenderConfirmed).isFalse()
+    verifyNoInteractions(telemetryService)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verify(telemetryService).trackEnrichmentDefendantLinkedEvent(defendant.defendantId, null, emptyList())
+  }
+
+  @Test
+  fun `should include distinct court codes from active hearings in the committed event`() {
+    val activeCase = CourtCaseEntity.builder().caseId("case-id").sourceType(SourceType.COMMON_PLATFORM).build()
+    val deletedCase = CourtCaseEntity.builder().caseId("deleted-case").deleted(true).build()
+    fun hearing(courtCase: CourtCaseEntity, deleted: Boolean = false, vararg days: HearingDayEntity) = HearingEntity.builder().courtCase(courtCase).deleted(deleted).hearingDays(days.toList()).build()
+    fun day(code: String, deleted: Boolean = false) = HearingDayEntity.builder().courtCode(code).deleted(deleted).build()
+    val defendant = defendant().withHearingDefendants(
+      listOf(
+        HearingDefendantEntity.builder().hearing(hearing(activeCase, false, day("B02"), day("B01"), day("B02"), day("DELETED_DAY", true))).build(),
+        HearingDefendantEntity.builder().hearing(hearing(activeCase, false, day("B03"))).build(),
+        HearingDefendantEntity.builder().hearing(hearing(activeCase, false, day("DELETED_DEFENDANT"))).deleted(true).build(),
+        HearingDefendantEntity.builder().hearing(hearing(activeCase, true, day("DELETED_HEARING"))).build(),
+        HearingDefendantEntity.builder().hearing(hearing(deletedCase, false, day("DELETED_CASE"))).build(),
+      ),
+    )
+    givenDefendants(defendant)
+    val offender = OffenderEntity.builder().crn("X12345").probationStatus(OffenderProbationStatus.CURRENT).build()
+    whenever(offenderRepository.findByCrn("X12345")).thenReturn(Optional.of(offender))
+
+    service.persistEnrichmentResult(request().copy(offender = EnrichedOffenderDetails(crn = "X12345")))
+    verifyNoInteractions(telemetryService)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verify(telemetryService).trackEnrichmentDefendantLinkedEvent(defendant.defendantId, null, listOf("B01", "B02", "B03"))
+  }
+
+  @Test
+  fun `should emit events only for newly linked defendants after commit and not on retry`() {
+    val first = defendant().withCId("cid")
+    val second = defendant().withId(2L).withDefendantId("second-id").withCId("cid")
+    val linked = defendant().withId(3L).withDefendantId("linked-id").withCId("cid")
+      .withOffender(OffenderEntity.builder().crn("OLD").probationStatus(OffenderProbationStatus.CURRENT).build())
+    val offender = OffenderEntity.builder().id(10L).crn("X12345").probationStatus(OffenderProbationStatus.CURRENT).build()
+    whenever(enrichmentRepository.findLibraDefendantsForEnrichment("cid")).thenReturn(listOf(first, second, linked))
+    whenever(offenderRepository.findByCrn("X12345")).thenReturn(Optional.of(offender))
+    val result = request().copy(
+      sourceType = EnrichmentSourceType.LIBRA,
+      targetId = "cid",
+      offender = EnrichedOffenderDetails(crn = "X12345"),
+    )
+
+    service.persistEnrichmentResult(result)
+    verifyNoInteractions(telemetryService)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verify(telemetryService).trackEnrichmentDefendantLinkedEvent(first.defendantId, "cid", emptyList())
+    verify(telemetryService).trackEnrichmentDefendantLinkedEvent(second.defendantId, "cid", emptyList())
+    verifyNoMoreInteractions(telemetryService)
+
+    TransactionSynchronizationManager.clearSynchronization()
+    TransactionSynchronizationManager.initSynchronization()
+    service.persistEnrichmentResult(result)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoMoreInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should not emit a linked event when the transaction rolls back`() {
+    val defendant = defendant()
+    givenDefendants(defendant)
+    val offender = OffenderEntity.builder().crn("X12345").probationStatus(OffenderProbationStatus.CURRENT).build()
+    whenever(offenderRepository.findByCrn("X12345")).thenReturn(Optional.of(offender))
+
+    service.persistEnrichmentResult(request().copy(offender = EnrichedOffenderDetails(crn = "X12345")))
+    TransactionSynchronizationManager.getSynchronizations().forEach {
+      it.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK)
+    }
+    verifyNoInteractions(telemetryService)
   }
 
   @Test
@@ -276,6 +352,7 @@ class EnrichmentResultServiceTest {
 
     assertThat(defendant.offender).isNull()
     verifyNoInteractions(defendantRepository, groupedOffenderMatchRepository)
+    verifyNoInteractions(telemetryService)
   }
 
   @Test
@@ -317,6 +394,17 @@ class EnrichmentResultServiceTest {
 
     assertThat(defendant.offender).isSameAs(offender)
     verifyNoInteractions(offenderRepository, groupedOffenderMatchRepository)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should not emit a linked event when no offender is returned`() {
+    givenDefendants(defendant())
+
+    service.persistEnrichmentResult(request().copy(status = EnrichmentStatus.NO_MATCH))
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoInteractions(telemetryService)
   }
 
   @Test
@@ -474,6 +562,121 @@ class EnrichmentResultServiceTest {
     service.persistEnrichmentResult(request.copy(groupedOffenderMatches = EnrichedGroupedOffenderMatches(emptyList())))
     assertThat(group.offenderMatches).isEmpty()
   }
+
+  @Test
+  fun `should emit possible match event for first matches after commit`() {
+    val courtCase = CourtCaseEntity.builder().caseId("case-id").sourceType(SourceType.COMMON_PLATFORM).build()
+    val hearing = HearingEntity.builder().courtCase(courtCase)
+      .hearingDays(listOf(HearingDayEntity.builder().courtCode("B01").build())).build()
+    val secondCase = CourtCaseEntity.builder().caseId("second-case").sourceType(SourceType.COMMON_PLATFORM).build()
+    val secondHearing = HearingEntity.builder().courtCase(secondCase)
+      .hearingDays(listOf(HearingDayEntity.builder().courtCode("B02").build())).build()
+    val defendant = defendant().withCId("cid").withHearingDefendants(
+      listOf(HearingDefendantEntity.builder().hearing(hearing).build(), HearingDefendantEntity.builder().hearing(secondHearing).build()),
+    )
+    givenDefendants(defendant)
+
+    service.persistEnrichmentResult(request().copy(groupedOffenderMatches = possibleMatches("X12345")))
+    val groups = argumentCaptor<GroupedOffenderMatchesEntity>()
+    verify(groupedOffenderMatchRepository, times(2)).save(groups.capture())
+    assertThat(groups.allValues.map { it.caseId }).containsExactlyInAnyOrder("case-id", "second-case")
+    verifyNoInteractions(telemetryService)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verify(telemetryService).trackEnrichmentPossibleMatchesAddedEvent(defendant.defendantId, "cid", listOf("B01", "B02"))
+    verifyNoMoreInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should emit possible match event only when new undecided match is added to existing group`() {
+    val defendant = defendantWithHearings()
+    givenDefendants(defendant)
+    val group = GroupedOffenderMatchesEntity.builder().caseId("case-id").defendantId(defendant.defendantId)
+      .offenderMatches(mutableListOf(OffenderMatchEntity.builder().crn("X12345").confirmed(false).rejected(false).build()))
+      .build()
+    whenever(groupedOffenderMatchRepository.findByCaseIdAndDefendantId("case-id", defendant.defendantId)).thenReturn(Optional.of(group))
+    val result = request().copy(groupedOffenderMatches = possibleMatches("x12345", "X67890"))
+
+    service.persistEnrichmentResult(result)
+    assertThat(group.offenderMatches).extracting<String> { it.crn }.containsExactlyInAnyOrder("X12345", "X67890")
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verify(telemetryService).trackEnrichmentPossibleMatchesAddedEvent(defendant.defendantId, null, emptyList())
+
+    TransactionSynchronizationManager.clearSynchronization()
+    TransactionSynchronizationManager.initSynchronization()
+    service.persistEnrichmentResult(result)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoMoreInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should not emit possible match event for decided matches or preserved decisions`() {
+    val defendant = defendantWithHearings()
+    givenDefendants(defendant)
+    val group = GroupedOffenderMatchesEntity.builder().caseId("case-id").defendantId(defendant.defendantId)
+      .offenderMatches(mutableListOf(OffenderMatchEntity.builder().crn("X12345").confirmed(false).rejected(true).build()))
+      .build()
+    whenever(groupedOffenderMatchRepository.findByCaseIdAndDefendantId("case-id", defendant.defendantId)).thenReturn(Optional.of(group))
+    val matches = EnrichedGroupedOffenderMatches(
+      listOf(
+        EnrichedOffenderMatch(EnrichedMatchIdentifiers("X12345")),
+        EnrichedOffenderMatch(EnrichedMatchIdentifiers("X67890"), rejected = true),
+        EnrichedOffenderMatch(EnrichedMatchIdentifiers("X11111"), confirmed = true),
+      ),
+    )
+
+    service.persistEnrichmentResult(request().copy(groupedOffenderMatches = matches))
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should not emit possible match event when linked or confirmed no record`() {
+    val defendant = defendantWithHearings().withOffender(OffenderEntity.builder().crn("OLD").build())
+    givenDefendants(defendant)
+    val result = request().copy(groupedOffenderMatches = possibleMatches("X12345"))
+    service.persistEnrichmentResult(result)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoInteractions(telemetryService)
+
+    TransactionSynchronizationManager.clearSynchronization()
+    TransactionSynchronizationManager.initSynchronization()
+    givenDefendants(defendantWithHearings().withOffenderConfirmed(true))
+    service.persistEnrichmentResult(result)
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should not emit possible match event if automatically linked or rolled back`() {
+    val defendant = defendantWithHearings()
+    givenDefendants(defendant)
+    val offender = OffenderEntity.builder().crn("X12345").probationStatus(OffenderProbationStatus.CURRENT).build()
+    whenever(offenderRepository.findByCrn("X12345")).thenReturn(Optional.of(offender))
+    val matches = possibleMatches("X67890")
+    service.persistEnrichmentResult(request().copy(offender = EnrichedOffenderDetails(crn = "X12345"), groupedOffenderMatches = matches))
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verify(telemetryService).trackEnrichmentDefendantLinkedEvent(defendant.defendantId, null, emptyList())
+    verifyNoMoreInteractions(telemetryService)
+
+    TransactionSynchronizationManager.clearSynchronization()
+    TransactionSynchronizationManager.initSynchronization()
+    givenDefendants(defendantWithHearings())
+    service.persistEnrichmentResult(request().copy(groupedOffenderMatches = matches))
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK) }
+    verifyNoMoreInteractions(telemetryService)
+  }
+
+  @Test
+  fun `should not emit possible match event without an active case`() {
+    givenDefendants(defendant())
+    service.persistEnrichmentResult(request().copy(groupedOffenderMatches = possibleMatches("X12345")))
+    TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+    verifyNoInteractions(telemetryService)
+  }
+
+  private fun possibleMatches(vararg crns: String) = EnrichedGroupedOffenderMatches(
+    crns.map { EnrichedOffenderMatch(EnrichedMatchIdentifiers(it)) },
+  )
 
   private fun request() = EnrichmentResultRequest(
     sourceType = EnrichmentSourceType.COMMON_PLATFORM,

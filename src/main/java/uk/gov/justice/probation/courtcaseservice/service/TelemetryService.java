@@ -165,6 +165,27 @@ public class TelemetryService {
         telemetryClient.trackEvent(eventType.eventName, properties, Collections.emptyMap());
     }
 
+    public void trackEnrichmentDefendantLinkedEvent(String defendantId, String cId, List<String> courtCodes) {
+        trackEnrichmentDefendantEvent(TelemetryEventType.ENRICHMENT_DEFENDANT_LINKED, defendantId, cId, courtCodes);
+    }
+
+    public void trackEnrichmentPossibleMatchesAddedEvent(String defendantId, String cId, List<String> courtCodes) {
+        trackEnrichmentDefendantEvent(TelemetryEventType.ENRICHMENT_POSSIBLE_MATCHES_ADDED, defendantId, cId, courtCodes);
+    }
+
+    private void trackEnrichmentDefendantEvent(TelemetryEventType eventType, String defendantId, String cId, List<String> courtCodes) {
+        Map<String, String> properties = new HashMap<>();
+        if (cId != null && !cId.isBlank()) {
+            properties.put("cId", cId);
+        } else {
+            properties.put("defendantId", defendantId);
+        }
+        if (!courtCodes.isEmpty()) {
+            properties.put("courtCodes", String.join(",", courtCodes));
+        }
+        telemetryClient.trackEvent(eventType.eventName, properties, Collections.emptyMap());
+    }
+
     public void trackOffenderProbationStatusUpdateEvent(OffenderEntity offenderEntity) {
 
         Map<String, String> properties = new HashMap<>();

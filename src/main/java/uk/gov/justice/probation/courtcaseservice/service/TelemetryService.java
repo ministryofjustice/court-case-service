@@ -166,11 +166,11 @@ public class TelemetryService {
     }
 
     public void trackEnrichmentDefendantLinkedEvent(String defendantId, String cId, List<String> courtCodes) {
-        trackEnrichmentDefendantEvent(TelemetryEventType.ENRICHMENT_DEFENDANT_LINKED, defendantId, cId, courtCodes);
+        trackEnrichmentDefendantEvent(TelemetryEventType.ENRICHMENT_RESULT_AUTOMATIC_DEFENDANT_LINKED, defendantId, cId, courtCodes);
     }
 
     public void trackEnrichmentPossibleMatchesAddedEvent(String defendantId, String cId, List<String> courtCodes) {
-        trackEnrichmentDefendantEvent(TelemetryEventType.ENRICHMENT_POSSIBLE_MATCHES_ADDED, defendantId, cId, courtCodes);
+        trackEnrichmentDefendantEvent(TelemetryEventType.ENRICHMENT_RESULT_POSSIBLE_MATCHES_ADDED, defendantId, cId, courtCodes);
     }
 
     private void trackEnrichmentDefendantEvent(TelemetryEventType eventType, String defendantId, String cId, List<String> courtCodes) {

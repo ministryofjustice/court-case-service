@@ -12,6 +12,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.context.jdbc.SqlConfig
 import org.springframework.test.context.transaction.TestTransaction
@@ -30,20 +31,25 @@ import uk.gov.justice.probation.courtcaseservice.controller.model.EnrichmentSour
 import uk.gov.justice.probation.courtcaseservice.controller.model.EnrichmentStatus
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.OffenderProbationStatus
 import uk.gov.justice.probation.courtcaseservice.service.EnrichmentResultService
+import uk.gov.justice.probation.courtcaseservice.service.EnrichmentTelemetryService
 import uk.gov.justice.probation.courtcaseservice.service.MatchEnrichmentService
 import uk.gov.justice.probation.courtcaseservice.service.OffenderEnrichmentService
+import uk.gov.justice.probation.courtcaseservice.service.TelemetryService
 import java.time.LocalDate
 
 @DataJpaTest
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(EnrichmentResultService::class, OffenderEnrichmentService::class, MatchEnrichmentService::class)
+@Import(EnrichmentResultService::class, OffenderEnrichmentService::class, MatchEnrichmentService::class, EnrichmentTelemetryService::class)
 @Sql(
   scripts = ["classpath:sql/before-common.sql", "classpath:sql/before-new-hearing-search.sql"],
   config = SqlConfig(transactionMode = SqlConfig.TransactionMode.ISOLATED),
   executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD,
 )
 class DefendantEnrichmentRepositoryIntTest {
+  @MockitoBean
+  lateinit var telemetryService: TelemetryService
+
   private val fromDate = LocalDate.of(2026, 10, 9)
   private val toDate = LocalDate.of(2026, 10, 23)
 

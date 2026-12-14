@@ -7,11 +7,14 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatusCode
 import org.springframework.stereotype.Component
+import org.springframework.web.reactive.function.client.WebClientRequestException
 import reactor.core.publisher.Mono
+import reactor.util.retry.Retry
 import uk.gov.justice.probation.courtcaseservice.client.exception.ExternalService
 import uk.gov.justice.probation.courtcaseservice.client.model.DeliusProbationStatusDetail
 import uk.gov.justice.probation.courtcaseservice.restclient.RestClientHelper
 import uk.gov.justice.probation.courtcaseservice.service.model.ProbationStatusDetail
+import java.io.IOException
 import java.time.Duration
 
 @Component
@@ -43,6 +46,11 @@ class ProbationStatusDetailRestClient(
       }
       .bodyToMono(DeliusProbationStatusDetail::class.java)
       .timeout(Duration.ofMillis(8000))
+      .retryWhen(
+        Retry.backoff(2, Duration.ofMillis(200))
+          .filter { it is WebClientRequestException && it.cause is IOException }
+          .doBeforeRetry { log.warn("Retrying after transient connection error retrieving Probation Status for crn $crn: ${it.failure().message}") },
+      )
       .map { DeliusProbationStatusDetail.from(it) }
   }
 }

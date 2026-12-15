@@ -206,7 +206,7 @@ dependencies {
     }
 
     // Used for testing to generate synthetic data for court cases and offenders
-    implementation "net.datafaker:datafaker:2.4.2"
+    implementation "net.datafaker:datafaker:3.0.0"
 
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.19.0")
     implementation('com.fasterxml.jackson.module:jackson-module-kotlin:2.19.0')

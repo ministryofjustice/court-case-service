@@ -101,7 +101,7 @@ class HearingOutcomeRepositoryCustom(
                         group by fk_hearing_id
                 ) hday2
             on hday2.hday_hearing_id = hd.fk_hearing_id	
-            where ho.deleted = false
+            where ho.deleted = false and hd.deleted = false
             
             """
 

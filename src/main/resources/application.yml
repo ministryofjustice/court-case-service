@@ -100,7 +100,7 @@ spring:
   flyway:
     schemas: ${database.schema.name}
     locations: classpath:db/migration/courtcase
-    enabled: true
+    enabled: false
 
 
   jpa:

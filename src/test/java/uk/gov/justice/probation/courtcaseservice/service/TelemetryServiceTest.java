@@ -65,6 +65,41 @@ class TelemetryServiceTest {
     private TelemetryService service;
 
     @Test
+    void trackEnrichmentDefendantLinkedEventIncludesAvailableIdentifiers() {
+        service.trackEnrichmentDefendantLinkedEvent(DEFENDANT_ID, "cid", List.of("B01", "B02"));
+        verify(telemetryClient).trackEvent("PiCEnrichmentResultAutomaticDefendantLinked",
+            Map.of("cId", "cid", "courtCodes", "B01,B02"), Collections.emptyMap());
+    }
+
+    @Test
+    void trackEnrichmentDefendantLinkedEventOmitsMissingCid() {
+        service.trackEnrichmentDefendantLinkedEvent(DEFENDANT_ID, null, List.of());
+        verify(telemetryClient).trackEvent("PiCEnrichmentResultAutomaticDefendantLinked",
+            Map.of("defendantId", DEFENDANT_ID), Collections.emptyMap());
+    }
+
+    @Test
+    void trackEnrichmentPossibleMatchesAddedEventIncludesAvailableIdentifiersAndCourts() {
+        service.trackEnrichmentPossibleMatchesAddedEvent(DEFENDANT_ID, "cid", List.of("B01", "B02"));
+        verify(telemetryClient).trackEvent("PiCEnrichmentResultPossibleMatchesAdded",
+            Map.of("cId", "cid", "courtCodes", "B01,B02"), Collections.emptyMap());
+    }
+
+    @Test
+    void trackEnrichmentPossibleMatchesAddedEventUsesDefendantIdWhenCidMissing() {
+        service.trackEnrichmentPossibleMatchesAddedEvent(DEFENDANT_ID, null, List.of("B01"));
+        verify(telemetryClient).trackEvent("PiCEnrichmentResultPossibleMatchesAdded",
+            Map.of("defendantId", DEFENDANT_ID, "courtCodes", "B01"), Collections.emptyMap());
+    }
+
+    @Test
+    void trackEnrichmentDefendantLinkedEventUsesDefendantIdWhenCidBlank() {
+        service.trackEnrichmentDefendantLinkedEvent(DEFENDANT_ID, " ", List.of());
+        verify(telemetryClient).trackEvent("PiCEnrichmentResultAutomaticDefendantLinked",
+            Map.of("defendantId", DEFENDANT_ID), Collections.emptyMap());
+    }
+
+    @Test
     void givenUserDetailsAvailable_whenTrackMatchEvent_thenAddAllProperties() {
         when(clientDetails.getUsername()).thenReturn("Arthur");
         when(clientDetails.getClientId()).thenReturn("Van der Linde");

@@ -21,6 +21,7 @@ class EnrichmentResultService(
   private val defendantRepository: DefendantRepository,
   private val offenderEnrichmentService: OffenderEnrichmentService,
   private val matchEnrichmentService: MatchEnrichmentService,
+  private val enrichmentTelemetryService: EnrichmentTelemetryService,
 ) {
   @Transactional
   fun persistEnrichmentResult(enrichmentResultRequest: EnrichmentResultRequest) {
@@ -42,15 +43,20 @@ class EnrichmentResultService(
       )
       throw ResponseStatusException(CONFLICT, "Enrichment target has been manually updated")
     }
+    logPersistedResultAfterCommit(enrichmentResultRequest, defendants.size)
     defendants.forEach { defendant ->
+      val wasUnlinked = defendant.offender == null
       updateDefendant(defendant, enrichmentResultRequest)
-      matchEnrichmentService.updateGroupedMatches(defendant, enrichmentResultRequest, sourceType)
+      val hasNewSelectableMatch = matchEnrichmentService.updateGroupedMatches(defendant, enrichmentResultRequest, sourceType)
       defendantRepository.save(defendant)
+      enrichmentTelemetryService.publishAfterCommit(defendant, wasUnlinked, hasNewSelectableMatch)
     }
+  }
 
+  private fun logPersistedResultAfterCommit(request: EnrichmentResultRequest, defendantCount: Int) {
     TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
       override fun afterCommit() {
-        logPersistedResult(enrichmentResultRequest, defendants.size)
+        logPersistedResult(request, defendantCount)
       }
     })
   }

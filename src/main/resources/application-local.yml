@@ -22,9 +22,7 @@ prison-api:
   base-url: https://prison-api-dev.prison.service.justice.gov.uk
 
 hmpps-document-management-api-client:
-  base-url: https://document-api-dev.hmpps.service.justice.gov.uk
-  client-id: court-case-service-2
-  client-secret: 3v%lo<tmiEaQv&l96IgoR.BqnrL6%HGoB$duYP3mfn&hL*2bg$SUK=)d&mcT
+  base-url: ""
 
 manage-offences-api:
   base-url: https://manage-offences-api-dev.hmpps.service.justice.gov.uk/
@@ -75,7 +73,7 @@ spring:
         jwt:
           jwk-set-uri: ${nomis-oauth.base-url}/.well-known/jwks.json
   datasource:
-    url: jdbc:postgresql://${database.endpoint:localhost:5432}/${database.name:dbaaade99b4f658d25}?currentSchema=${database.schema.name:courtcaseservice}&user=${database.username:cp0Okg8u16}&password=${database.password:Rpymb3UG2DA7D3NZ}&stringtype=unspecified
+    url: jdbc:postgresql://${database.endpoint:localhost:5432}/${database.name:postgres}?currentSchema=${database.schema.name:courtcaseservice}&user=${database.username:root}&password=${database.password:dev}&stringtype=unspecified
     hikari:
       pool-name: courtcaseservice
       connectionTimeout: 1000

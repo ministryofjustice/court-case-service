@@ -179,6 +179,8 @@ class HearingOutcomeRepositoryCustom(
                 JOIN hearing_day hday
                     ON hday.fk_hearing_id = hd.fk_hearing_id
                 WHERE hday.court_code = :courtCode
+                    AND ho.deleted = false
+                    AND hd.deleted = false
             ) x
             GROUP BY state
     """.trimIndent()

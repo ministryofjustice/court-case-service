@@ -30,8 +30,10 @@ class HearingOutcomeRepositoryDynamicCountsTest {
   lateinit var entityManager: EntityManager
 
   @Test
-  fun `should return correct count for dynamic outcomes by state`() {
+  fun `should return correct count for dynamic outcomes by state, excluding deleted hearing outcomes and deleted hearing defendants`() {
     // Given
+    // the fixture data also includes a deleted hearing_outcome and a hearing_outcome attached to a
+    // deleted hearing_defendant for court B10JQ, neither of which should be counted
     var hearingOutcomeRepositoryCustom = HearingOutcomeRepositoryCustom(entityManager, 30)
 
     // When

@@ -43,6 +43,6 @@ join courtcaseservice.offence o on hdef.id = o.fk_hearing_defendant_id
 join courtcaseservice.defendant d on hdef.defendant_id = d.defendant_id
 join courtcaseservice.court_case cc on h.fk_court_case_id = cc.id
 join courtcaseservice.court c on c.court_code = hd.court_code
-where lower(h.hearing_type) in ('bail application', 'bail variation application')
-and hd.hearing_day::date between current_date + 1 and current_date + 14
+where lower(h.hearing_type) in ('bail application', 'bail variation application', 'first hearing')
+and hd.hearing_day::date between current_date - 2 and current_date + 14
 order by hd.hearing_day asc;

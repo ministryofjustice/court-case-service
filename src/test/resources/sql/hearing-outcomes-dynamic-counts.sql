@@ -57,3 +57,14 @@ VALUES (-1710020002, 'ADJOURNED', '2023-4-24 09:09:09', 'RESULTED', now() - inte
 
 INSERT INTO courtcaseservicetest.hearing_outcome(id, outcome_type, outcome_date, state, resulted_date, created, created_by, assigned_to, assigned_to_uuid, fK_hearing_id, fk_hearing_defendant_id)
 VALUES (-1710020004, 'ADJOURNED', '2023-4-24 09:09:09', 'IN_PROGRESS', now() - interval '5 days', now(), 'case-progress.sql', 'John Smith', '8f69def4-3c52-11ee-be56-0242ac120002', null, -1000000);
+
+-- deleted hearing_outcome (attached to hearing_defendant -1000000, within court B10JQ): should not be counted
+INSERT INTO courtcaseservicetest.hearing_outcome(id, outcome_type, outcome_date, state, resulted_date, created, created_by, assigned_to, assigned_to_uuid, fK_hearing_id, fk_hearing_defendant_id, deleted)
+VALUES (-1710020005, 'ADJOURNED', '2023-4-24 09:09:09', 'RESULTED', now() - interval '5 days', now(), 'case-progress.sql', 'John Smith', '8f69def4-3c52-11ee-be56-0242ac120002', null, -1000000, true);
+
+-- hearing_outcome attached to a deleted hearing_defendant: should not be counted
+INSERT INTO courtcaseservicetest.HEARING_DEFENDANT(id, fk_hearing_id, DEFENDANT_ID, FK_DEFENDANT_ID, deleted)
+VALUES (-1000112, -1700028897, '40db17d6-04db-11ec-b2d8-0242ac130002', -1000000, true);
+
+INSERT INTO courtcaseservicetest.hearing_outcome(id, outcome_type, outcome_date, state, resulted_date, created, created_by, assigned_to, assigned_to_uuid, fK_hearing_id, fk_hearing_defendant_id)
+VALUES (-1710020006, 'ADJOURNED', '2023-4-24 09:09:09', 'IN_PROGRESS', now() - interval '5 days', now(), 'case-progress.sql', 'John Smith', '8f69def4-3c52-11ee-be56-0242ac120002', null, -1000112);

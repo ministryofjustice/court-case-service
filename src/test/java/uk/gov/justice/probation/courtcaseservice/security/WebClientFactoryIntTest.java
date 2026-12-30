@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import reactor.netty.resources.ConnectionProvider;
 import uk.gov.justice.probation.courtcaseservice.BaseIntTest;
 import uk.gov.justice.probation.courtcaseservice.application.ClientDetails;
 import uk.gov.justice.probation.courtcaseservice.application.WebClientFactory;
@@ -38,12 +39,14 @@ class WebClientFactoryIntTest extends BaseIntTest {
     private ClientRegistrationRepository clientRegistrationRepository;
     @Autowired
     private OAuth2AuthorizedClientRepository authorizedClientRepository;
+    @Autowired
+    private ConnectionProvider connectionProvider;
 
     private WebClientFactory webClientFactory;
 
     @BeforeEach
     void beforeEach(){
-        webClientFactory = new WebClientFactory(connectTimeoutMs, readTimeoutMs, writeTimeoutMs, communityApiBaseUrl,probationStatusDetailBaseUrl, disableAuthentication, clientDetails, clientRegistrationRepository);
+        webClientFactory = new WebClientFactory(connectTimeoutMs, readTimeoutMs, writeTimeoutMs, communityApiBaseUrl,probationStatusDetailBaseUrl, disableAuthentication, clientDetails, clientRegistrationRepository, connectionProvider);
     }
 
     @Test

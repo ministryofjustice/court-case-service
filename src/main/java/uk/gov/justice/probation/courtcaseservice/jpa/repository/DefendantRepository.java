@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantEntity;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.HearingDefendantEntity;
@@ -17,6 +18,9 @@ public interface DefendantRepository extends CrudRepository<DefendantEntity, Lon
     Optional<DefendantEntity> findFirstByDefendantId(String defendantId);
 
     List<DefendantEntity> findAllByCrn(String crn);
+
+    @Query("select d from DefendantEntity d where d.defendantId in :defendantIds or d.cId in :cIds")
+    List<DefendantEntity> findAllByDefendantIdInOrCIdIn(@Param("defendantIds") List<String> defendantIds, @Param("cIds") List<String> cIds);
 
     @Query(value = "select d.* from defendant d, offender o " +
             "where o.crn = :crn " +

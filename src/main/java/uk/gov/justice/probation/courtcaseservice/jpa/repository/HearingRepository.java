@@ -3,6 +3,7 @@ package uk.gov.justice.probation.courtcaseservice.jpa.repository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.HearingEntity;
 
@@ -22,6 +23,10 @@ public interface HearingRepository extends CrudRepository<HearingEntity, Long>, 
 
 
     Optional<HearingEntity> findByHearingIdAndHearingDefendantsDefendantIdAndDeletedFalse(String hearingId, String defendantId);
+
+    @Query("select distinct h from HearingEntity h join h.hearingDefendants hd " +
+        "where hd.defendantId in :defendantIds and h.deleted = false")
+    List<HearingEntity> findAllByHearingDefendantsDefendantIdInAndDeletedFalse(@Param("defendantIds") List<String> defendantIds);
 
     @Query(value = "select h.* from court_case cc " +
         "join hearing h on cc.id = h.fk_court_case_id " +

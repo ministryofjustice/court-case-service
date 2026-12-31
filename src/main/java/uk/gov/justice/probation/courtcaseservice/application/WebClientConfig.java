@@ -1,13 +1,24 @@
 package uk.gov.justice.probation.courtcaseservice.application;
 
+import io.netty.channel.ChannelOption;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.codec.AbstractDataBufferDecoder;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.web.reactive.function.client.ServletOAuth2AuthorizedClientExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
 import uk.gov.justice.probation.courtcaseservice.restclient.RestClientHelper;
 import uk.gov.justice.probation.courtcaseservice.client.FeatureFlagClient;
+
+import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class WebClientConfig {
@@ -53,6 +64,19 @@ public class WebClientConfig {
 
     @Value("${flipt.api-key:someTestToken}")
     private String featureFlagApiKey;
+
+    @Value("${person-record-service.base-url}")
+    private String personRecordServiceBaseUrl;
+
+    @Value("${web.client.connect-timeout-ms}")
+    private int connectTimeoutMs;
+
+    @Value("${web.client.read-timeout-ms}")
+    private int readTimeoutMs;
+
+    @Value("${web.client.write-timeout-ms}")
+    private int writeTimeoutMs;
+
 
     @Bean
     public RestClientHelper documentApiClient(WebClient documentWebClient) {
@@ -152,4 +176,31 @@ public class WebClientConfig {
             .defaultHeader("Content-Type", "application/json")
             .build();
     }
+
+    @Bean
+    public WebClient personRecordServiceWebClient(OAuth2AuthorizedClientManager authorizedClientManager)
+    {
+        ServletOAuth2AuthorizedClientExchangeFilterFunction oauth2Client =
+            new ServletOAuth2AuthorizedClientExchangeFilterFunction(authorizedClientManager);
+        return defaultWebClientBuilder()
+            .baseUrl(this.personRecordServiceBaseUrl)
+            .clientConnector(new ReactorClientHttpConnector(HttpClient.create().followRedirect(true)))
+            .filter(oauth2Client)
+            .build();
+    }
+
+    private WebClient.Builder defaultWebClientBuilder() {
+        HttpClient httpClient = HttpClient.create()
+            .tcpConfiguration(client ->
+                client.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs)
+                    .doOnConnected(conn -> conn
+                        .addHandlerLast(new ReadTimeoutHandler(readTimeoutMs, TimeUnit.MILLISECONDS))
+                        .addHandlerLast(new WriteTimeoutHandler(writeTimeoutMs, TimeUnit.MILLISECONDS))));
+        return WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(httpClient))
+            .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+            .codecs(configurer -> configurer.defaultCodecs()
+                .maxInMemorySize(10 * 1024 * 1024));
+    }
+
 }

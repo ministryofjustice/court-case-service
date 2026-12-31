@@ -22,4 +22,8 @@ public class DefendantRepositoryFacade {
         return defendantRepository.findAllByCrn(crn);
     }
 
+    public List<DefendantEntity> findAllByDefendantIdInOrCIdIn(List<String> defendantIds, List<String> cIds) {
+        return defendantRepository.findAllByDefendantIdInOrCIdIn(defendantIds, cIds);
+    }
+
 }

@@ -75,4 +75,48 @@ class DefendantCourtCaseServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getCourtCases()).isEmpty();
     }
+
+    @Test
+    void givenMatchingDefendantHasHearings_whenGetDefendantCourtCasesRaw_thenReturnTableTaggedFullGraph() {
+        final var defendant = EntityHelper.aDefendantEntity();
+        final HearingEntity hearing = EntityHelper.aHearingEntity();
+
+        when(defendantService.getDefendantsByCprIdentifiers("5673424")).thenReturn(List.of(defendant));
+        when(hearingRepository.findAllByHearingDefendantsDefendantIdInAndDeletedFalse(List.of(defendant.getDefendantId())))
+            .thenReturn(List.of(hearing));
+
+        final var result = defendantCourtCaseService.getDefendantCourtCasesRaw("5673424");
+
+        assertThat(result).hasSize(1);
+        final var defendantCourtCaseRaw = result.get(0);
+        assertThat(defendantCourtCaseRaw.getDefendantId()).isEqualTo(defendant.getDefendantId());
+        assertThat(defendantCourtCaseRaw.getCourtCases()).hasSize(1);
+
+        final var courtCaseRaw = defendantCourtCaseRaw.getCourtCases().get(0);
+        assertThat(courtCaseRaw.getTable()).isEqualTo("COURT_CASE");
+        assertThat(courtCaseRaw.getCaseId()).isEqualTo(hearing.getCourtCase().getCaseId());
+        assertThat(courtCaseRaw.getHearings()).hasSize(1);
+
+        final var hearingRaw = courtCaseRaw.getHearings().get(0);
+        assertThat(hearingRaw.getTable()).isEqualTo("HEARING");
+        assertThat(hearingRaw.getHearingId()).isEqualTo(hearing.getHearingId());
+        assertThat(hearingRaw.getHearingDays()).hasSize(1);
+        // unlike the Detail DTO graph (which exposes only the single matched defendant), the raw graph mirrors the
+        // real one-to-many HEARING -> HEARING_DEFENDANT relationship in full
+        assertThat(hearingRaw.getHearingDefendants()).hasSize(1);
+
+        final var hearingDefendantRaw = hearingRaw.getHearingDefendants().get(0);
+        assertThat(hearingDefendantRaw.getTable()).isEqualTo("HEARING_DEFENDANT");
+        assertThat(hearingDefendantRaw.getOffences()).hasSize(1);
+
+        final var offenceRaw = hearingDefendantRaw.getOffences().get(0);
+        assertThat(offenceRaw.getTable()).isEqualTo("OFFENCE");
+        assertThat(offenceRaw.getTitle()).isEqualTo(EntityHelper.OFFENCE_TITLE);
+        assertThat(offenceRaw.getJudicialResults()).hasSize(1);
+        assertThat(offenceRaw.getJudicialResults().get(0).getLabel()).isEqualTo("label");
+
+        // notes is backed by a lazy Hibernate collection in production; assert it is copied into a plain,
+        // fully-materialised list rather than left as the (potentially uninitialized) entity reference
+        assertThat(hearingDefendantRaw.getNotes()).hasSize(2);
+    }
 }

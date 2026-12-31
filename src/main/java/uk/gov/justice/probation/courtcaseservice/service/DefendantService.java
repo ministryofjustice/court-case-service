@@ -4,6 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import uk.gov.justice.probation.courtcaseservice.controller.model.raw.DefendantRaw;
+import uk.gov.justice.probation.courtcaseservice.controller.model.raw.RawEntityMapper;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantEntity;
 import uk.gov.justice.probation.courtcaseservice.jpa.repository.DefendantRepositoryFacade;
 import uk.gov.justice.probation.courtcaseservice.restclient.cprseervice.CprDefendant;
@@ -41,5 +43,16 @@ public class DefendantService {
         }
 
         return defendantRepositoryFacade.findAllByDefendantIdInOrCIdIn(defendantIds, cIds);
+    }
+
+    /**
+     * Same lookup as {@link #getDefendantsByCprIdentifiers(String)}, but each {@link DefendantEntity} is mapped
+     * onto {@link DefendantRaw} instead: a 1:1 mirror of the {@code DEFENDANT}/{@code OFFENDER} tables, including
+     * primary keys and audit columns, with every column present even when {@code null}.
+     */
+    public List<DefendantRaw> getDefendantRawRecordsByCprIdentifiers(String id) {
+        return getDefendantsByCprIdentifiers(id).stream()
+            .map(RawEntityMapper::toDefendantRaw)
+            .toList();
     }
 }

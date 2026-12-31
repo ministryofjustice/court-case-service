@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantEntity;
+import uk.gov.justice.probation.courtcaseservice.jpa.entity.EntityHelper;
 import uk.gov.justice.probation.courtcaseservice.jpa.repository.DefendantRepositoryFacade;
 import uk.gov.justice.probation.courtcaseservice.restclient.cprseervice.CprDefendant;
 import uk.gov.justice.probation.courtcaseservice.restclient.cprseervice.CprIdentifier;
@@ -74,5 +75,28 @@ class DefendantServiceTest {
 
         assertThatThrownBy(() -> defendantService.getDefendantsByCprIdentifiers("5673424"))
             .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void givenMatchingDefendants_whenGetDefendantRawRecordsByCprIdentifiers_thenReturnTableTaggedRecords() {
+        final var defendant = EntityHelper.aDefendantEntity();
+        final var identifiers = CprIdentifier.builder()
+            .defendantIds(List.of(defendant.getDefendantId()))
+            .cids(Collections.emptyList())
+            .build();
+        final var cprDefendant = CprDefendant.builder().identifiers(identifiers).build();
+
+        when(cprService.getCprDefendant("5673424")).thenReturn(Mono.just(cprDefendant));
+        when(defendantRepositoryFacade.findAllByDefendantIdInOrCIdIn(
+            identifiers.getDefendantIds(), identifiers.getCids())).thenReturn(List.of(defendant));
+
+        final var result = defendantService.getDefendantRawRecordsByCprIdentifiers("5673424");
+
+        assertThat(result).hasSize(1);
+        final var defendantRaw = result.get(0);
+        assertThat(defendantRaw.getTable()).isEqualTo("DEFENDANT");
+        assertThat(defendantRaw.getDefendantId()).isEqualTo(defendant.getDefendantId());
+        assertThat(defendantRaw.getOffender().getTable()).isEqualTo("OFFENDER");
+        assertThat(defendantRaw.getOffender().getCrn()).isEqualTo(defendant.getOffender().getCrn());
     }
 }

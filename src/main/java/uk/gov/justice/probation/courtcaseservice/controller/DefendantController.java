@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import uk.gov.justice.probation.courtcaseservice.controller.model.raw.DefendantRaw;
 import uk.gov.justice.probation.courtcaseservice.jpa.entity.DefendantEntity;
 import uk.gov.justice.probation.courtcaseservice.service.DefendantService;
 
@@ -29,5 +30,13 @@ public class DefendantController {
     @GetMapping(value = "/defendant", params = {"id"}, produces = APPLICATION_JSON_VALUE)
     public @ResponseBody ResponseEntity<List<DefendantEntity>> getDefendants(@Valid String id) {
         return ResponseEntity.ok(defendantService.getDefendantsByCprIdentifiers(id));
+    }
+
+    @Operation(description = "Same lookup as GET /defendant, but the response mirrors the underlying database " +
+        "tables/columns as closely as possible: each record is tagged with the table it was read from, includes " +
+        "its own primary key and audit columns, and every column is present even when its value is null")
+    @GetMapping(value = "/defendant/raw", params = {"id"}, produces = APPLICATION_JSON_VALUE)
+    public @ResponseBody ResponseEntity<List<DefendantRaw>> getDefendantsRaw(@Valid String id) {
+        return ResponseEntity.ok(defendantService.getDefendantRawRecordsByCprIdentifiers(id));
     }
 }
